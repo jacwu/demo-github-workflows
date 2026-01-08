@@ -1,0 +1,86 @@
+name: Test Pipeline
+
+# 触发方式：由 relay.yml 通过 workflow_dispatch 触发
+# 触发条件：test-* tag（由 build.yml 创建）
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: 'Source repository (org/repo)'
+        required: true
+        type: string
+      ref:
+        description: 'Tag name'
+        required: true
+        type: string
+      sha:
+        description: 'Commit SHA'
+        required: true
+        type: string
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Display info
+        run: |
+          echo "========================================"
+          echo "🧪  TEST PIPELINE"
+          echo "========================================"
+          echo "Repository: ${{ inputs.repository }}"
+          echo "Tag: ${{ inputs.ref }}"
+          echo "SHA: ${{ inputs.sha }}"
+          echo ""
+
+      - name: Checkout source repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.sha }}
+          token: ${{ secrets.PAT_TOKEN }}
+          fetch-depth: 0
+
+      - name: Run unit tests
+        run: |
+          echo "🧪 Running unit tests..."
+          sleep 2
+          echo "✅ Unit tests passed! (42/42)"
+
+      - name: Run integration tests
+        run: |
+          echo "🔗 Running integration tests..."
+          sleep 2
+          echo "✅ Integration tests passed! (15/15)"
+
+      - name: Code coverage
+        run: |
+          echo "📊 Code Coverage Report:"
+          echo "  - Lines: 87%"
+          echo "  - Branches: 82%"
+          echo "  - Functions: 91%"
+          echo "✅ Coverage threshold met!"
+
+      # ========================================
+      # 成功后打 Tag 触发 Deploy Pipeline
+      # ========================================
+      - name: Trigger next stage (Deploy)
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+        run: |
+          TIMESTAMP=$(date +%Y%m%d%H%M%S)
+          SHORT_SHA=$(echo "${{ inputs.sha }}" | cut -c1-7)
+          DEPLOY_TAG="deploy-${TIMESTAMP}-${SHORT_SHA}"
+          
+          echo ""
+          echo "🏷️ Creating tag to trigger DEPLOY pipeline: $DEPLOY_TAG"
+          
+          gh api \
+            --method POST \
+            -H "Accept: application/vnd.github.v3+json" \
+            /repos/${{ inputs.repository }}/git/refs \
+            -f ref="refs/tags/${DEPLOY_TAG}" \
+            -f sha="${{ inputs.sha }}"
+          
+          echo "✅ Tag created: $DEPLOY_TAG"
+          echo "⏭️ DEPLOY pipeline will be triggered next..."

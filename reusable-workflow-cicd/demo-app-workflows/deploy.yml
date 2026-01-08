@@ -1,0 +1,19 @@
+name: Deploy Pipeline
+
+# 触发方式：deploy-* tag 创建时自动触发
+on:
+  push:
+    tags:
+      - 'deploy-*'
+
+jobs:
+  # ========================================
+  # 调用可复用的 Deploy Workflow
+  # ========================================
+  deploy:
+    uses: <orgname>/cicd-workflows/.github/workflows/deploy.yml@main
+    with:
+      repository: ${{ github.repository }}
+      ref: ${{ github.ref_name }}
+      sha: ${{ github.sha }}
+    secrets: inherit

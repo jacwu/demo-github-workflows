@@ -1,0 +1,146 @@
+name: Webhook Relay
+
+# 接收来自 Pipedream 的 webhook 事件，根据事件类型路由到对应的 workflow
+on:
+  workflow_dispatch:
+    inputs:
+      event_type:
+        description: 'Event type (push, tag-created)'
+        required: true
+        type: string
+      repository:
+        description: 'Source repository (owner/repo)'
+        required: true
+        type: string
+      ref:
+        description: 'Branch or tag name'
+        required: true
+        type: string
+      sha:
+        description: 'Commit SHA'
+        required: true
+        type: string
+      sender:
+        description: 'User who triggered the event'
+        required: false
+        type: string
+        default: ''
+
+jobs:
+  # ========================================
+  # 路由：根据事件类型和 tag 模式决定触发哪个 workflow
+  # ========================================
+  route:
+    runs-on: ubuntu-latest
+    outputs:
+      workflow: ${{ steps.parse.outputs.workflow }}
+      stage: ${{ steps.parse.outputs.stage }}
+    steps:
+      - name: Parse event and determine workflow
+        id: parse
+        run: |
+          EVENT_TYPE="${{ inputs.event_type }}"
+          REF="${{ inputs.ref }}"
+          
+          echo "📋 Event: $EVENT_TYPE"
+          echo "📋 Ref: $REF"
+          echo ""
+          
+          # ========================================
+          # Push 事件 → 触发 Build
+          # ========================================
+          if [[ "$EVENT_TYPE" == "push" ]]; then
+            if [[ "$REF" == "main" ]] || [[ "$REF" == "master" ]]; then
+              echo "workflow=build.yml" >> $GITHUB_OUTPUT
+              echo "stage=build" >> $GITHUB_OUTPUT
+              echo "🏗️ Push to $REF → build.yml"
+            else
+              echo "workflow=none" >> $GITHUB_OUTPUT
+              echo "stage=none" >> $GITHUB_OUTPUT
+              echo "⏭️ Push to $REF ignored (not main/master)"
+            fi
+          
+          # ========================================
+          # Tag 事件 → 根据 tag 模式路由
+          # ========================================
+          elif [[ "$EVENT_TYPE" == "tag-created" ]]; then
+            
+            # test-* tag → 触发 Test (来自 Build 成功)
+            if [[ "$REF" =~ ^test- ]]; then
+              echo "workflow=test.yml" >> $GITHUB_OUTPUT
+              echo "stage=test" >> $GITHUB_OUTPUT
+              echo "🧪 Test tag → test.yml"
+            
+            # deploy-* tag → 触发 Deploy (来自 Test 成功)
+            elif [[ "$REF" =~ ^deploy- ]]; then
+              echo "workflow=deploy.yml" >> $GITHUB_OUTPUT
+              echo "stage=deploy" >> $GITHUB_OUTPUT
+              echo "🚀 Deploy tag → deploy.yml"
+            
+            # 其他 tag 模式
+            else
+              echo "workflow=none" >> $GITHUB_OUTPUT
+              echo "stage=none" >> $GITHUB_OUTPUT
+              echo "⏭️ Unknown tag pattern: $REF"
+            fi
+          
+          # ========================================
+          # 其他事件类型
+          # ========================================
+          else
+            echo "workflow=none" >> $GITHUB_OUTPUT
+            echo "stage=none" >> $GITHUB_OUTPUT
+            echo "⏭️ Event type not handled: $EVENT_TYPE"
+          fi
+
+  # ========================================
+  # 触发目标 Workflow
+  # ========================================
+  trigger:
+    needs: route
+    if: needs.route.outputs.workflow != 'none'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger target workflow
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+        run: |
+          WORKFLOW="${{ needs.route.outputs.workflow }}"
+          STAGE="${{ needs.route.outputs.stage }}"
+          
+          echo "🎯 Triggering: $WORKFLOW"
+          echo "📍 Stage: $STAGE"
+          echo ""
+          
+          gh workflow run "$WORKFLOW" \
+            --repo ${{ github.repository_owner }}/cicd-workflows \
+            --field repository=${{ inputs.repository }} \
+            --field ref=${{ inputs.ref }} \
+            --field sha=${{ inputs.sha }}
+          
+          echo "✅ Workflow triggered!"
+
+      - name: Log
+        run: |
+          echo ""
+          echo "📝 Relay Log:"
+          echo "  ├─ Event: ${{ inputs.event_type }}"
+          echo "  ├─ Repo: ${{ inputs.repository }}"
+          echo "  ├─ Ref: ${{ inputs.ref }}"
+          echo "  ├─ SHA: ${{ inputs.sha }}"
+          echo "  ├─ Stage: ${{ needs.route.outputs.stage }}"
+          echo "  └─ Workflow: ${{ needs.route.outputs.workflow }}"
+
+  # ========================================
+  # 跳过的事件
+  # ========================================
+  skip:
+    needs: route
+    if: needs.route.outputs.workflow == 'none'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log skipped
+        run: |
+          echo "⏭️ Event skipped:"
+          echo "  - Event: ${{ inputs.event_type }}"
+          echo "  - Ref: ${{ inputs.ref }}"

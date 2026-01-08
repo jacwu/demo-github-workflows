@@ -1,0 +1,20 @@
+name: Build Pipeline
+
+# 触发方式：Push 到 main 分支
+on:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  # ========================================
+  # 调用可复用的 Build Workflow
+  # ========================================
+  build:
+    uses: <orgname>/cicd-workflows/.github/workflows/build.yml@main
+    with:
+      repository: ${{ github.repository }}
+      ref: ${{ github.ref_name }}
+      sha: ${{ github.sha }}
+    secrets: inherit

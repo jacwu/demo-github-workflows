@@ -1,0 +1,19 @@
+name: Test Pipeline
+
+# 触发方式：test-* tag 创建时自动触发
+on:
+  push:
+    tags:
+      - 'test-*'
+
+jobs:
+  # ========================================
+  # 调用可复用的 Test Workflow
+  # ========================================
+  test:
+    uses: <orgname>/cicd-workflows/.github/workflows/test.yml@main
+    with:
+      repository: ${{ github.repository }}
+      ref: ${{ github.ref_name }}
+      sha: ${{ github.sha }}
+    secrets: inherit

@@ -1,0 +1,77 @@
+name: Deploy Pipeline
+
+# 可复用 Workflow - 由 demo-app 的 deploy.yml caller workflow 调用
+# 触发条件：deploy-* tag（由 test.yml 创建）
+on:
+  workflow_call:
+    inputs:
+      repository:
+        description: 'Source repository (org/repo)'
+        required: true
+        type: string
+      ref:
+        description: 'Tag name'
+        required: true
+        type: string
+      sha:
+        description: 'Commit SHA'
+        required: true
+        type: string
+    secrets:
+      PAT_TOKEN:
+        required: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Display info
+        run: |
+          echo "========================================"
+          echo "🚀  DEPLOY PIPELINE"
+          echo "========================================"
+          echo "Repository: ${{ inputs.repository }}"
+          echo "Tag: ${{ inputs.ref }}"
+          echo "SHA: ${{ inputs.sha }}"
+          echo ""
+
+      - name: Checkout source repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.sha }}
+          token: ${{ secrets.PAT_TOKEN }}
+
+      - name: Download artifacts
+        run: |
+          echo "📥 Downloading build artifacts..."
+          sleep 1
+          echo "✅ Artifacts downloaded!"
+
+      - name: Deploy to production
+        run: |
+          echo "🚀 Deploying to production..."
+          sleep 3
+          echo "✅ Deployed to https://www.example.com"
+
+      - name: Health check
+        run: |
+          echo "💓 Running health check..."
+          sleep 1
+          echo "✅ Application is healthy!"
+
+      - name: Notify completion
+        run: |
+          echo ""
+          echo "========================================"
+          echo "🎉  PIPELINE COMPLETED SUCCESSFULLY!"
+          echo "========================================"
+          echo ""
+          echo "📋 Summary:"
+          echo "  - Repository: ${{ inputs.repository }}"
+          echo "  - Commit: ${{ inputs.sha }}"
+          echo "  - Deploy Tag: ${{ inputs.ref }}"
+          echo "  - Status: ✅ Production deployed"
+          echo ""
+          echo "🔗 https://www.example.com"

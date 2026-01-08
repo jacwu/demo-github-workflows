@@ -1,0 +1,88 @@
+name: Build Pipeline
+
+# 可复用 Workflow - 可被其他仓库调用
+on:
+  workflow_call:
+    inputs:
+      repository:
+        description: 'Source repository (org/repo)'
+        required: true
+        type: string
+      ref:
+        description: 'Branch or tag name'
+        required: true
+        type: string
+      sha:
+        description: 'Commit SHA'
+        required: true
+        type: string
+    secrets:
+      PAT_TOKEN:
+        required: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Display info
+        run: |
+          echo "========================================"
+          echo "🏗️  BUILD PIPELINE"
+          echo "========================================"
+          echo "Repository: ${{ inputs.repository }}"
+          echo "Ref: ${{ inputs.ref }}"
+          echo "SHA: ${{ inputs.sha }}"
+          echo ""
+
+      - name: Checkout source repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repository }}
+          ref: ${{ inputs.sha }}
+          token: ${{ secrets.PAT_TOKEN }}
+          fetch-depth: 0
+
+      - name: Install dependencies
+        run: |
+          echo "📦 Installing dependencies..."
+          sleep 1
+          echo "✅ Dependencies installed!"
+
+      - name: Build application
+        run: |
+          echo "🔨 Building application..."
+          sleep 2
+          echo "✅ Build completed!"
+
+      - name: Create build artifact
+        run: |
+          echo "📦 Creating build artifact..."
+          mkdir -p dist
+          echo "Build: ${{ inputs.repository }}@${{ inputs.sha }}" > dist/build-info.txt
+          echo "Time: $(date)" >> dist/build-info.txt
+          echo "✅ Artifact created!"
+
+      # ========================================
+      # 成功后打 Tag 触发 Test Pipeline
+      # ========================================
+      - name: Trigger next stage (Test)
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+        run: |
+          TIMESTAMP=$(date +%Y%m%d%H%M%S)
+          SHORT_SHA=$(echo "${{ inputs.sha }}" | cut -c1-7)
+          TEST_TAG="test-${TIMESTAMP}-${SHORT_SHA}"
+          
+          echo ""
+          echo "🏷️ Creating tag to trigger TEST pipeline: $TEST_TAG"
+          
+          gh api \
+            --method POST \
+            -H "Accept: application/vnd.github.v3+json" \
+            /repos/${{ inputs.repository }}/git/refs \
+            -f ref="refs/tags/${TEST_TAG}" \
+            -f sha="${{ inputs.sha }}"
+          
+          echo "✅ Tag created: $TEST_TAG"
+          echo "⏭️ TEST pipeline will be triggered next..."
